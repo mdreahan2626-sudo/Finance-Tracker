@@ -1,0 +1,29 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Runs every 2 days at 08:00 UTC (well before Supabase's 7-day auto-pause)
+    - cron: "0 8 */2 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping app health endpoint or Supabase database
+        env:
+          HEALTH_CHECK_URL: ${{ secrets.HEALTH_CHECK_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "$HEALTH_CHECK_URL" ]; then
+            curl --fail --silent --show-error "$HEALTH_CHECK_URL"
+            echo ""
+            echo "Health endpoint ping succeeded"
+          elif [ -n "$DATABASE_URL" ]; then
+            sudo apt-get update -y && sudo apt-get install -y postgresql-client
+            psql "$DATABASE_URL" -c "SELECT count(*) FROM users;"
+            echo "Direct database ping succeeded"
+          else
+            echo "ERROR: Add either HEALTH_CHECK_URL or DATABASE_URL in GitHub Actions secrets."
+            exit 1
+          fi

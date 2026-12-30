@@ -20,16 +20,21 @@ export async function sendEmail({ to, subject, react }) {
 
     // OPTION 1: GMAIL SMTP (NO CUSTOM DOMAIN NEEDED - DELIVERS TO ANY RECIPIENT)
     if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+      const gmailUser = process.env.GMAIL_USER.trim();
+      const gmailPass = process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, "");
+
       const transporter = nodemailer.createTransport({
-        service: "gmail",
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
         auth: {
-          user: process.env.GMAIL_USER,
-          pass: process.env.GMAIL_APP_PASSWORD,
+          user: gmailUser,
+          pass: gmailPass,
         },
       });
 
       const info = await transporter.sendMail({
-        from: `Welth Finance <${process.env.GMAIL_USER}>`,
+        from: `Welth Finance <${gmailUser}>`,
         to: recipient,
         subject,
         html,
