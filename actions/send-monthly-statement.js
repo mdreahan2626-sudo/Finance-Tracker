@@ -12,8 +12,11 @@ export async function sendMonthlyStatementEmail() {
       return { success: false, error: "Please log in to send your statement." };
     }
 
-    const primaryRecipient = user.email || "mdreahan2626@gmail.com";
-    const resendBackupRecipient = process.env.RESEND_EMAIL_TO || "mdrehan98178@gmail.com";
+    if (!user.email) {
+      return { success: false, error: "No email address found on your logged-in account." };
+    }
+
+    const primaryRecipient = user.email;
 
     const accounts = await db.account.findMany({
       where: { userId: user.id },
@@ -179,45 +182,29 @@ export async function sendMonthlyStatementEmail() {
     }
 
     // Step 2: Try Resend to logged-in user
+    if (!process.env.RESEND_API_KEY) {
+      return {
+        success: false,
+        error: "Email provider not configured. Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel environment variables.",
+      };
+    }
+
     const resend = new Resend(process.env.RESEND_API_KEY);
-    try {
-      const res = await resend.emails.send({
-        from: "Welth App <onboarding@resend.dev>",
-        to: primaryRecipient,
-        subject,
-        html: emailHtml,
-      });
+    const res = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Welth App <onboarding@resend.dev>",
+      to: primaryRecipient,
+      subject,
+      html: emailHtml,
+    });
 
-      if (res.data?.id) {
-        return { success: true, recipient: primaryRecipient, method: "resend", messageId: res.data.id };
-      }
-      if (res.error) {
-        throw new Error(res.error.message);
-      }
-    } catch (resendErr) {
-      console.warn(`Resend failed for ${primaryRecipient}:`, resendErr.message);
-      
-      // Step 3: Resend sandbox allows only verified owner address
-      if (resendBackupRecipient && resendBackupRecipient !== primaryRecipient) {
-        const fallbackRes = await resend.emails.send({
-          from: "Welth App <onboarding@resend.dev>",
-          to: resendBackupRecipient,
-          subject: `[Statement for ${primaryRecipient}] ${subject}`,
-          html: emailHtml,
-        });
+    if (res.data?.id) {
+      return { success: true, recipient: primaryRecipient, method: "resend", messageId: res.data.id };
+    }
 
-        if (fallbackRes.data?.id) {
-          return {
-            success: true,
-            recipient: resendBackupRecipient,
-            targetAccount: primaryRecipient,
-            method: "resend-fallback",
-            messageId: fallbackRes.data.id,
-            notice: `Resend is in sandbox mode (permits only verified account: ${resendBackupRecipient}). Statement successfully sent there!`
-          };
-        }
-      }
-      throw resendErr;
+    if (res.error) {
+      throw new Error(
+        `Could not deliver to ${primaryRecipient}: ${res.error.message}. Configure GMAIL_USER and GMAIL_APP_PASSWORD in Vercel so emails deliver to any logged-in Gmail account.`
+      );
     }
 
     return { success: false, error: "Unable to send email via available mail providers." };
