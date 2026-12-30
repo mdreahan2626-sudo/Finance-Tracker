@@ -9,12 +9,30 @@ import { Plus, Wallet, TrendingUp, TrendingDown, PiggyBank, Sparkles, ShieldChec
 import { DashboardOverview } from "./_components/transaction-overview";
 import { checkUser } from "@/lib/checkUser";
 import Exporter from "@/components/exporter";
-import { redirect } from "next/navigation";
+import AnalyticsShowcase from "@/components/analytics-showcase";
 
 export default async function DashboardPage() {
   const user = await checkUser();
   if (!user) {
-    redirect("/sign-in");
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center px-4">
+        <Card className="max-w-md w-full border border-rose-200 bg-white shadow-lg rounded-2xl">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold text-rose-700">
+              Unable to Load Dashboard
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-slate-600">
+            <p>
+              Your session is active, but we could not connect to the database to load your financial profile.
+            </p>
+            <p className="text-xs text-slate-500">
+              Please refresh the page in a moment. If the issue persists, check your database connection settings.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   let accounts = [];
@@ -198,6 +216,9 @@ export default async function DashboardPage() {
           accounts={accounts || []}
           transactions={transactions || []}
         />
+
+        {/* Visual Cash Flow Insights */}
+        <AnalyticsShowcase transactions={transactions || []} />
 
         {/* Accounts Grid Title */}
         <div className="space-y-1 pt-2">
