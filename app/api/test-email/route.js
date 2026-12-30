@@ -1,45 +1,111 @@
 import { NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 import { Resend } from "resend";
 
-export async function GET() {
-  const apiKey = process.env.RESEND_API_KEY;
-  const recipient = process.env.RESEND_EMAIL_TO || "mdrehan98178@gmail.com";
+export const dynamic = "force-dynamic";
 
-  if (!apiKey) {
-    return NextResponse.json({ error: "RESEND_API_KEY is missing from environment variables" });
+export async function GET(request) {
+  const { searchParams } = new URL(request.url);
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
+  const resendKey = process.env.RESEND_API_KEY;
+  const recipient = searchParams.get("to")?.trim() || gmailUser || process.env.RESEND_EMAIL_TO;
+
+  const status = {
+    env: {
+      GMAIL_USER: Boolean(gmailUser),
+      GMAIL_APP_PASSWORD: Boolean(gmailPass),
+      RESEND_API_KEY: Boolean(resendKey),
+    },
+    recipientConfigured: Boolean(recipient),
+  };
+
+  if (gmailUser && gmailPass) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: {
+          user: gmailUser,
+          pass: gmailPass,
+        },
+      });
+
+      await transporter.verify();
+
+      if (searchParams.get("send") === "1" && recipient) {
+        const info = await transporter.sendMail({
+          from: `Welth Finance <${gmailUser}>`,
+          to: recipient,
+          subject: "Welth Live Email Test",
+          html: `<p>Gmail SMTP is working on your live deployment.</p>`,
+        });
+        return NextResponse.json({
+          ...status,
+          success: true,
+          method: "gmail-smtp",
+          messageId: info.messageId,
+        });
+      }
+
+      return NextResponse.json({
+        ...status,
+        success: true,
+        method: "gmail-smtp",
+        verified: true,
+        hint: "Add ?send=1&to=your@gmail.com to send a real test email.",
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          ...status,
+          success: false,
+          method: "gmail-smtp",
+          error: error.message,
+          code: error.code || null,
+        },
+        { status: 500 }
+      );
+    }
   }
 
-  const resend = new Resend(apiKey);
-
-  try {
+  if (resendKey && recipient) {
+    const resend = new Resend(resendKey);
     const { data, error } = await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL || "Finance App <onboarding@resend.dev>",
+      from: process.env.RESEND_FROM_EMAIL || "Welth Finance <onboarding@resend.dev>",
       to: recipient,
-      subject: "Next.js App Test",
-      html: `<p>Testing Resend directly from the Next.js app environment. Recipient: ${recipient}</p>`,
+      subject: "Welth Live Email Test",
+      html: `<p>Testing Resend from live deployment.</p>`,
     });
 
     if (error) {
-      return NextResponse.json({
-        success: false,
-        recipient,
-        error: error.message,
-        details: error,
-      });
+      return NextResponse.json(
+        {
+          ...status,
+          success: false,
+          method: "resend",
+          error: error.message,
+          note: "GMAIL_USER / GMAIL_APP_PASSWORD are missing on Vercel. Resend sandbox only delivers to the Resend account owner email.",
+        },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({
+      ...status,
       success: true,
-      recipient,
+      method: "resend",
       messageId: data?.id,
-      data,
-    });
-  } catch (error) {
-    return NextResponse.json({
-      success: false,
-      recipient,
-      error: error.message,
-      stack: error.stack,
     });
   }
+
+  return NextResponse.json(
+    {
+      ...status,
+      success: false,
+      error: "No email provider configured in this environment. Set GMAIL_USER and GMAIL_APP_PASSWORD in Vercel.",
+    },
+    { status: 500 }
+  );
 }
